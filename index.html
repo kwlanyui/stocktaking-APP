@@ -3,857 +3,97 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>書房儲位盤點 APP（純雲端版）</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <title>書房儲位初盤填報 APP</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
-    body { -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-    input[type="number"] { -moz-appearance: textfield; }
-  </style>
-</head>
-<body class="bg-slate-100 text-slate-800 pb-28">
-
-  <!-- 頂部導覽與人員／單號設定 -->
-  <header class="sticky top-0 z-30 bg-indigo-700 text-white shadow-md">
-    <div class="max-w-3xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
-      <div>
-        <h1 class="text-base font-bold leading-tight">📚 書房儲位盤點系統</h1>
-        <p class="text-[11px] text-indigo-200">檔名即單號・雲端讀取・8欄POS雲端歸檔</p>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button id="btnClearDraft" class="px-2.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-xs font-medium border border-rose-300/30">
-          🗑️ 清空草稿
-        </button>
-        <button id="btnOpenSettings" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium border border-indigo-400/40">
-          ⚙️ 雲端設定
-        </button>
-      </div>
-    </div>
-
-    <div class="bg-indigo-800/90 border-t border-indigo-600/50">
-      <div class="max-w-3xl mx-auto px-3 py-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-        <div>
-          <label class="block text-[10px] text-indigo-200 mb-0.5">盤點單號（自動帶入檔名）</label>
-          <input id="inputOrderNo" type="text" placeholder="例如：999"
-            class="w-full px-2 py-1 rounded bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400" />
-        </div>
-        <div>
-          <label class="block text-[10px] text-indigo-200 mb-0.5">盤點人員</label>
-          <input id="inputStaff" type="text" placeholder="輸入姓名"
-            class="w-full px-2 py-1 rounded bg-white text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-amber-400" />
-        </div>
-        <div>
-          <label class="block text-[10px] text-indigo-200 mb-0.5">儲位篩選</label>
-          <select id="selectShelf"
-            class="w-full px-2 py-1 rounded bg-white text-slate-900 font-medium focus:outline-none">
-            <option value="ALL">全部儲位</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-[10px] text-indigo-200 mb-0.5">盤點狀態</label>
-          <select id="selectStatus"
-            class="w-full px-2 py-1 rounded bg-white text-slate-900 font-medium focus:outline-none">
-            <option value="ALL">全部項目</option>
-            <option value="UNCOUNTED">尚未盤點 (0)</option>
-            <option value="COUNTED">已盤點 (>0)</option>
-          </select>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <main class="max-w-3xl mx-auto px-3 pt-3 space-y-3">
-
-    <!-- 雲端資料來源區 -->
-    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <button id="btnLoadCloudList"
-          class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-xs font-bold shadow-sm transition">
-          ☁️ 讀取盤點單清單
-        </button>
-        <span id="cloudArchiveBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium"></span>
-      </div>
-
-      <!-- 雲端待盤點清單 -->
-      <div id="cloudFileListContainer" class="hidden border-t border-slate-100 pt-2 space-y-1.5">
-        <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>「盤點匯入資料夾」待盤點檔案：</span>
-          <button id="btnCloseCloudList" class="text-slate-400 hover:text-slate-600">收合 ✕</button>
-        </div>
-        <div id="cloudFileList" class="divide-y divide-slate-100 max-h-56 overflow-y-auto rounded-lg border border-slate-200"></div>
-      </div>
-
-      <!-- 目前作業卡片資訊 -->
-      <div id="activeFileBanner" class="hidden rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div>
-          <span class="text-slate-500">目前載入檔案：</span>
-          <span id="activeFileName" class="font-bold text-indigo-900"></span>
-          <span id="activeCompletedTag" class="hidden ml-1.5 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold"></span>
-        </div>
-        <button id="btnAddMissingItem"
-          class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm">
-          ＋ 現場補登遺漏書目
-        </button>
-      </div>
-    </section>
-
-    <!-- 搜尋與統計摘要 -->
-    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 space-y-2">
-      <div class="flex items-center gap-2">
-        <input id="inputSearch" type="search" placeholder="🔍 搜尋書號／條碼、書名、備註或儲位..."
-          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        <button id="btnAddMissingTop"
-          class="shrink-0 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">
-          ＋ 補登
-        </button>
-      </div>
-
-      <div class="grid grid-cols-4 gap-1.5 text-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-200/80">
-        <div>
-          <div class="text-[10px] text-slate-500">顯示／總筆數</div>
-          <div id="statCount" class="font-bold text-slate-800">0 / 0</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-slate-500">已盤筆數</div>
-          <div id="statDone" class="font-bold text-emerald-600">0</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-slate-500">總包數／零散</div>
-          <div id="statPackLoose" class="font-bold text-indigo-700">0 包 / 0 散</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-slate-500">初盤總本數</div>
-          <div id="statTotalQty" class="font-bold text-rose-600 text-sm">0</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 盤點明細卡片清單 -->
-    <section id="itemsContainer" class="space-y-2.5">
-      <div class="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">
-        請點擊上方「☁️ 讀取盤點單清單」載入雲端盤點單
-      </div>
-    </section>
-
-  </main>
-
-  <!-- 底部固定純雲端存檔與歸檔按鈕 -->
-  <footer class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg">
-    <div class="max-w-3xl mx-auto px-3 py-2.5">
-      <button id="btnSaveCloud"
-        class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-sm shadow transition">
-        ☁️ 存雲端並歸檔
-      </button>
-    </div>
-  </footer>
-
-  <!-- 現場補登遺漏書目 Modal -->
-  <div id="modalAddItem" class="fixed inset-0 z-50 hidden bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-xl">
-      <div class="flex items-center justify-between border-b pb-2">
-        <h2 class="font-bold text-base text-slate-800">＋ 現場補登遺漏書目</h2>
-        <button id="btnCloseAddModal" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
-      </div>
-      <div class="space-y-2.5 text-xs">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">儲位別 *</label>
-          <input id="newShelf" type="text" placeholder="例如：F203"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm uppercase" />
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">書號／產品項目條碼 *</label>
-          <input id="newBarcode" type="text" placeholder="例如：2264-05"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">書名（選填）</label>
-          <input id="newTitle" type="text" placeholder="輸入書名或品名（可留空）"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
-        </div>
-        <div class="grid grid-cols-3 gap-2">
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">初盤每包內含</label>
-            <input id="newPackSize" type="number" min="0" value="0"
-              class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm text-center" />
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">初盤包數</label>
-            <input id="newPackCount" type="number" min="0" value="0"
-              class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm text-center" />
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">初盤零散</label>
-            <input id="newLooseCount" type="number" min="0" value="0"
-              class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm text-center" />
-          </div>
-        </div>
-      </div>
-      <div class="flex justify-end gap-2 pt-2 border-t">
-        <button id="btnCancelAddModal" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">取消</button>
-        <button id="btnConfirmAddItem" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">確認新增</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 雲端 GAS 網址設定 Modal -->
-  <div id="modalSettings" class="fixed inset-0 z-50 hidden bg-black/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-xl">
-      <div class="flex items-center justify-between border-b pb-2">
-        <h2 class="font-bold text-base text-slate-800">⚙️ Google Apps Script 連線設定</h2>
-        <button id="btnCloseSettings" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
-      </div>
-      <div class="space-y-2 text-xs">
-        <label class="block font-bold text-slate-700">GAS Web App 網址（/exec）</label>
-        <input id="inputGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec"
-          class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-        <p class="text-slate-500 leading-relaxed">
-          設定後會自動記憶於本機瀏覽器。存雲端時將輸出至「盤點匯出資料夾」，並自動將原底稿移至「已完成匯入」資料夾。
-        </p>
-      </div>
-      <div class="flex justify-end gap-2 pt-2 border-t">
-        <button id="btnSaveSettings" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold">儲存設定</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Toast 提示 -->
-  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900/95 text-white text-xs font-medium shadow-lg max-w-[90vw] text-center"></div>
-
-  <script>
-    // =========================================================================
-    // 預設設定（可在此直接填入部署後的 GAS Web App 網址）
-    // =========================================================================
-    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwnGFfJg_dK2Miln1ebJl1vGyf4-VaY67l5W5DvAlVF9NjlB7lv84QId7iRjKeAb-KS/exec';
-    const EXPORT_HEADERS_8 = [
-      '盤點單號',
-      '儲位別',
-      '產品項目條碼',
-      '書名',
-      '初盤每包內含',
-      '初盤包數',
-      '初盤零散',
-      '初盤總數'
-    ];
-
-    const STORAGE_KEYS = {
-      GAS_URL: 'inv_gas_url_v3',
-      STAFF: 'inv_staff_name_v3',
-      DRAFT: 'inv_current_draft_v3',
-      COMPLETED_MAP: 'inv_completed_map_v3'
-    };
-
-    const state = {
-      gasUrl: localStorage.getItem(STORAGE_KEYS.GAS_URL) || DEFAULT_GAS_URL,
-      orderNo: '',
-      staffName: localStorage.getItem(STORAGE_KEYS.STAFF) || '',
-      sourceFileId: '',
-      sourceFileName: '',
-      items: [], // { id, shelf, barcode, title, note, packSize, packCount, looseCount, isManual }
-      shelfFilter: 'ALL',
-      statusFilter: 'ALL',
-      searchQuery: '',
-      completedMap: JSON.parse(localStorage.getItem(STORAGE_KEYS.COMPLETED_MAP) || '{}')
-    };
-
-    const $ = (id) => document.getElementById(id);
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1d4ed8;
+      --primary-dark: #1e40af;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 12px;
     }
 
-    function showToast(msg, duration = 3000) {
-      const el = $('toast');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-      clearTimeout(el._timer);
-      el._timer = setTimeout(() => el.classList.add('hidden'), duration);
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 96px;
     }
 
-    // 匯入檔名即盤點單號（去除副檔名）
-    function extractOrderNoFromFilename(name) {
-      return String(name || '').replace(/\.[^.]+$/, '').trim();
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
     }
 
-    function sanitizeFilenamePart(str, fallback = '未指定') {
-      const cleaned = String(str || '').trim().replace(/[\\/:*?"<>|\s]+/g, '-');
-      return cleaned || fallback;
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
     }
 
-    function getTimestampString() {
-      const d = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    .header-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
     }
 
-    // 計算單筆總數
-    function calcItemTotal(item) {
-      const packSize = Number(item.packSize) || 0;
-      const packCount = Number(item.packCount) || 0;
-      const looseCount = Number(item.looseCount) || 0;
-      return packSize * packCount + looseCount;
+    .header-actions {
+      display: flex;
+      gap: 6px;
     }
 
-    // 取得目前匯出範圍的儲位字串
-    function getExportShelfLabel(targetItems) {
-      if (state.shelfFilter && state.shelfFilter !== 'ALL') {
-        return sanitizeFilenamePart(state.shelfFilter, '全儲位');
-      }
-      const shelves = [...new Set(targetItems.map(i => String(i.shelf || '').trim()).filter(Boolean))];
-      if (shelves.length === 0) return '全儲位';
-      if (shelves.length === 1) return sanitizeFilenamePart(shelves[0]);
-      if (shelves.length <= 3) return sanitizeFilenamePart(shelves.join('-'));
-      return sanitizeFilenamePart(`${shelves[0]}等${shelves.length}儲位`);
+    .btn-sm {
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: rgba(255,255,255,0.14);
+      color: #fff;
     }
 
-    // 雲端輸出檔名：盤點結果_<盤點單號>_<儲位>_<人員>_<時間>.<ext>
-    function buildExportFilename(ext, targetItems) {
-      const orderPart = sanitizeFilenamePart(state.orderNo, '未填單號');
-      const shelfPart = getExportShelfLabel(targetItems);
-      const staffPart = sanitizeFilenamePart(state.staffName, '未填人員');
-      const timePart = getTimestampString();
-      return `盤點結果_${orderPart}_${shelfPart}_${staffPart}_${timePart}.${ext}`;
+    .btn-sm.danger { background: rgba(239,68,68,0.25); color: #fecaca; }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
     }
 
-    // 產生 8 欄 POS 匯出資料列（第 1 欄自動補上盤點單號，第 4 欄帶出書名）
-    function buildExportRows(targetItems) {
-      const orderNo = String(state.orderNo || '').trim();
-      return targetItems.map(item => [
-        orderNo,
-        String(item.shelf || '').trim(),
-        String(item.barcode || '').trim(),
-        String(item.title || '').trim(),
-        Number(item.packSize) || 0,
-        Number(item.packCount) || 0,
-        Number(item.looseCount) || 0,
-        calcItemTotal(item)
-      ]);
+    .meta-field label {
+      display: block;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 3px;
     }
 
-    function saveDraftToLocal() {
-      const payload = {
-        orderNo: state.orderNo,
-        sourceFileId: state.sourceFileId,
-        sourceFileName: state.sourceFileName,
-        items: state.items
-      };
-      localStorage.setItem(STORAGE_KEYS.DRAFT, JSON.stringify(payload));
+    .meta-field input {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #fff;
+      font-size: 14px;
     }
-
-    function loadDraftFromLocal() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEYS.DRAFT);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
-          state.orderNo = parsed.orderNo || '';
-          state.sourceFileId = parsed.sourceFileId || '';
-          state.sourceFileName = parsed.sourceFileName || '';
-          state.items = parsed.items;
-          $('inputOrderNo').value = state.orderNo;
-          updateActiveBanner();
-          refreshShelfDropdown();
-          renderItems();
-        }
-      } catch (e) {
-        console.warn('讀取本機暫存失敗', e);
-      }
-    }
-
-    // 解析雲端二維陣列：強化「書名／品名／名稱／title」表頭辨識，相容 3 欄取號與多欄明細
-    // 1. 匯入解析：第 3 欄（index 2）固定對應「書名」
-function parseRowsToItems(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return [];
-
-  let headerIdx = -1;
-  let colMap = {
-    shelf: 0,
-    barcode: 1,
-    title: 2,
-    note: 3,
-    packSize: -1,
-    packCount: -1,
-    looseCount: -1
-  };
-
-  for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const rowStr = rows[i].map(c => String(c || '').replace(/\s+/g, '').trim());
-    const hasBarcode = rowStr.findIndex(c => /產品項目條碼|條碼|書號|貨號|品號|ISBN|barcode/i.test(c));
-    const hasTitle = rowStr.findIndex(c => /書名|品名|書本名稱|商品名稱|名稱|title/i.test(c));
-    const hasShelf = rowStr.findIndex(c => /儲位別|儲位|貨架|架號|shelf/i.test(c));
-
-    if (hasBarcode >= 0 || hasTitle >= 0 || hasShelf >= 0) {
-      headerIdx = i;
-      colMap.shelf = hasShelf >= 0 ? hasShelf : 0;
-      colMap.barcode = hasBarcode >= 0 ? hasBarcode : 1;
-      // 有表頭時優先找書名欄；若第 3 欄就是書名或未明確標示， fallback 為第 3 欄（index 2）
-      colMap.title = hasTitle >= 0 ? hasTitle : 2;
-      colMap.note = rowStr.findIndex(c => /備註|判讀|參考|note/i.test(c));
-      colMap.packSize = rowStr.findIndex(c => /每包內含|每包|內含|入數/i.test(c));
-      colMap.packCount = rowStr.findIndex(c => /初盤包數|包數|箱數/i.test(c));
-      colMap.looseCount = rowStr.findIndex(c => /初盤零散|零散|散數|零頭/i.test(c));
-      break;
-    }
-  }
-
-  const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
-  const parsedItems = [];
-
-  for (let r = startRow; r < rows.length; r++) {
-    const row = rows[r];
-    if (!row || !row.some(c => String(c || '').trim() !== '')) continue;
-
-    const shelf = String(row[colMap.shelf] ?? '').trim();
-    const barcode = String(row[colMap.barcode] ?? '').trim();
-    // 匯入第 3 欄為書名；若該格為空且第 3 欄另有文字，也一併保留
-    const title = String((colMap.title >= 0 ? row[colMap.title] : row[2]) ?? '').trim();
-    const note = colMap.note >= 0 ? String(row[colMap.note] ?? '').trim() : '';
-    const packSize = colMap.packSize >= 0 ? (Number(row[colMap.packSize]) || 0) : 0;
-    const packCount = colMap.packCount >= 0 ? (Number(row[colMap.packCount]) || 0) : 0;
-    const looseCount = colMap.looseCount >= 0 ? (Number(row[colMap.looseCount]) || 0) : 0;
-
-    if (!barcode && !title) continue;
-
-    parsedItems.push({
-      id: 'item_' + Date.now() + '_' + r,
-      shelf,
-      barcode,
-      title,
-      note,
-      packSize,
-      packCount,
-      looseCount,
-      isManual: false
-    });
-  }
-
-  return parsedItems;
-}
-// 2. 匯出 8 欄：第 1 欄盤點單號、第 2 欄儲位別、第 3 欄產品項目條碼、第 4 欄書名
-function buildExportRows(targetItems) {
-  const orderNo = String(state.orderNo || '').trim();
-  return targetItems.map(item => [
-    orderNo,
-    String(item.shelf || '').trim(),
-    String(item.barcode || '').trim(),
-    String(item.title || '').trim(),
-    Number(item.packSize) || 0,
-    Number(item.packCount) || 0,
-    Number(item.looseCount) || 0,
-    calcItemTotal(item)
-  ]);
-}
-
-    function applyLoadedSheet(fileName, rows, fileId = '') {
-      const items = parseRowsToItems(rows);
-      if (items.length === 0) {
-        showToast('⚠️ 檔案內沒有辨識到有效的盤點明細資料');
-        return;
-      }
-
-      state.sourceFileId = fileId;
-      state.sourceFileName = fileName;
-      state.orderNo = extractOrderNoFromFilename(fileName);
-      state.items = items;
-      state.shelfFilter = 'ALL';
-      state.statusFilter = 'ALL';
-
-      $('inputOrderNo').value = state.orderNo;
-      updateActiveBanner();
-      refreshShelfDropdown();
-      renderItems();
-      saveDraftToLocal();
-      showToast(`✅ 已載入「${fileName}」（共 ${items.length} 筆）`);
-    }
-
-    function updateActiveBanner() {
-      const banner = $('activeFileBanner');
-      if (!state.sourceFileName && state.items.length === 0) {
-        banner.classList.add('hidden');
-        return;
-      }
-      banner.classList.remove('hidden');
-      $('activeFileName').textContent = state.sourceFileName || `單號 ${state.orderNo}`;
-
-      const completedInfo = state.completedMap[state.orderNo] || state.completedMap[state.sourceFileId];
-      const tag = $('activeCompletedTag');
-      if (completedInfo) {
-        tag.textContent = `✅ 已完成存雲端 (${completedInfo})`;
-        tag.classList.remove('hidden');
-      } else {
-        tag.classList.add('hidden');
-      }
-    }
-
-    function refreshShelfDropdown() {
-      const select = $('selectShelf');
-      const shelves = [...new Set(state.items.map(i => i.shelf).filter(Boolean))].sort();
-      select.innerHTML = `<option value="ALL">全部儲位 (${shelves.length})</option>` +
-        shelves.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-      select.value = shelves.includes(state.shelfFilter) ? state.shelfFilter : 'ALL';
-    }
-
-    function getFilteredItems() {
-      const kw = state.searchQuery.trim().toLowerCase();
-      return state.items.filter(item => {
-        if (state.shelfFilter !== 'ALL' && item.shelf !== state.shelfFilter) return false;
-        const total = calcItemTotal(item);
-        if (state.statusFilter === 'UNCOUNTED' && total > 0) return false;
-        if (state.statusFilter === 'COUNTED' && total <= 0) return false;
-        if (kw) {
-          const hay = `${item.shelf} ${item.barcode} ${item.title} ${item.note || ''}`.toLowerCase();
-          if (!hay.includes(kw)) return false;
-        }
-        return true;
-      });
-    }
-
-    function updateSummaryStats(filtered) {
-      const totalItems = state.items.length;
-      const doneCount = state.items.filter(i => calcItemTotal(i) > 0).length;
-      let sumPack = 0, sumLoose = 0, sumQty = 0;
-      filtered.forEach(i => {
-        sumPack += Number(i.packCount) || 0;
-        sumLoose += Number(i.looseCount) || 0;
-        sumQty += calcItemTotal(i);
-      });
-
-      $('statCount').textContent = `${filtered.length} / ${totalItems}`;
-      $('statDone').textContent = `${doneCount} 筆`;
-      $('statPackLoose').textContent = `${sumPack} 包 / ${sumLoose} 散`;
-      $('statTotalQty').textContent = `${sumQty}`;
-    }
-
-    function renderItems() {
-      const container = $('itemsContainer');
-      const filtered = getFilteredItems();
-      updateSummaryStats(filtered);
-
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-400">請點擊上方「☁️ 讀取盤點單清單」載入雲端盤點單</div>`;
-        return;
-      }
-
-      container.innerHTML = filtered.map((item) => {
-        const total = calcItemTotal(item);
-        const isDone = total > 0;
-        const primaryLabel = item.title ? item.title : (item.barcode || '（未命名項目）');
-        const subBarcodeBadge = item.title && item.barcode
-          ? `<span class="text-xs font-mono font-bold text-slate-700">${escapeHtml(item.barcode)}</span>`
-          : '';
-        const noteHtml = item.note
-          ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-2 py-0.5 mt-1">📝 ${escapeHtml(item.note)}</div>`
-          : '';
-
-        return `
-          <div data-id="${item.id}" class="bg-white rounded-xl shadow-sm border ${isDone ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200'} p-3 space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="space-y-0.5 min-w-0 flex-1">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">${escapeHtml(item.shelf || '未設儲位')}</span>
-                  ${subBarcodeBadge}
-                  ${item.isManual ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">現場補登</span>' : ''}
-                </div>
-                <div class="text-base font-bold text-slate-900 leading-snug break-words">${escapeHtml(primaryLabel)}</div>
-                ${noteHtml}
-              </div>
-              <div class="text-right shrink-0">
-                <div class="text-[10px] text-slate-400">初盤總數</div>
-                <div class="item-total text-lg font-extrabold ${isDone ? 'text-emerald-600' : 'text-slate-400'}">${total}</div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100 text-center text-xs">
-              <div>
-                <label class="block text-[10px] text-slate-500 mb-0.5">每包內含</label>
-                <input type="number" min="0" data-field="packSize" value="${item.packSize}"
-                  class="w-full py-1.5 px-1 rounded-lg border border-slate-300 text-center font-bold text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-[10px] text-slate-500 mb-0.5">初盤包數</label>
-                <input type="number" min="0" data-field="packCount" value="${item.packCount}"
-                  class="w-full py-1.5 px-1 rounded-lg border border-slate-300 text-center font-bold text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-[10px] text-slate-500 mb-0.5">初盤零散</label>
-                <input type="number" min="0" data-field="looseCount" value="${item.looseCount}"
-                  class="w-full py-1.5 px-1 rounded-lg border border-slate-300 text-center font-bold text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // 卡片內數字即時更新
-    $('itemsContainer').addEventListener('input', (e) => {
-      const input = e.target;
-      const field = input.dataset.field;
-      if (!field) return;
-      const card = input.closest('[data-id]');
-      if (!card) return;
-      const item = state.items.find(i => i.id === card.dataset.id);
-      if (!item) return;
-
-      item[field] = Math.max(0, Number(input.value) || 0);
-      const total = calcItemTotal(item);
-      const totalEl = card.querySelector('.item-total');
-      totalEl.textContent = total;
-      totalEl.className = `item-total text-lg font-extrabold ${total > 0 ? 'text-emerald-600' : 'text-slate-400'}`;
-
-      updateSummaryStats(getFilteredItems());
-      saveDraftToLocal();
-    });
-
-    // 讀取雲端「盤點匯入資料夾」清單
-    async function fetchCloudFileList() {
-      if (!state.gasUrl) {
-        showToast('⚠️ 請先點右上角「⚙️ 雲端設定」貼入 GAS 網址');
-        $('modalSettings').classList.remove('hidden');
-        return;
-      }
-
-      showToast('☁️ 正在讀取雲端盤點單清單...');
-      try {
-        const res = await fetch(`${state.gasUrl}?action=listFiles&_t=${Date.now()}`);
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.message || '讀取失敗');
-
-        const listEl = $('cloudFileList');
-        const container = $('cloudFileListContainer');
-        container.classList.remove('hidden');
-
-        if (typeof data.archivedCount === 'number') {
-          const badge = $('cloudArchiveBadge');
-          badge.textContent = `已歸檔：${data.archivedCount} 份`;
-          badge.classList.remove('hidden');
-        }
-
-        if (!data.files || data.files.length === 0) {
-          listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">目前「盤點匯入資料夾」內沒有待盤點檔案</div>`;
-          return;
-        }
-
-        listEl.innerHTML = data.files.map(f => {
-          const localDone = state.completedMap[f.orderNo] || state.completedMap[f.id];
-          const isDone = f.completed || Boolean(localDone);
-          const infoText = f.completedInfo || localDone || '';
-          return `
-            <div class="p-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50">
-              <div class="min-w-0">
-                <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(f.name)}</div>
-                <div class="text-[11px] text-slate-500">
-                  單號：<span class="font-bold text-indigo-700">${escapeHtml(f.orderNo)}</span>・更新：${escapeHtml(f.updatedTime)}
-                  ${isDone ? `<span class="ml-1 text-emerald-600 font-bold">✅ 已盤 ${escapeHtml(infoText)}</span>` : ''}
-                </div>
-              </div>
-              <button data-load-id="${escapeHtml(f.id)}" data-load-name="${escapeHtml(f.name)}"
-                class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
-                載入此單
-              </button>
-            </div>
-          `;
-        }).join('');
-
-        showToast(`✅ 找到 ${data.files.length} 份待盤點檔案`);
-      } catch (err) {
-        showToast('❌ 讀取雲端清單失敗：' + err.message, 4500);
-      }
-    }
-
-    // 載入單一雲端盤點單內容
-    $('cloudFileList').addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-load-id]');
-      if (!btn) return;
-      const fileId = btn.dataset.loadId;
-      const fileName = btn.dataset.loadName;
-
-      showToast(`⏳ 正在下載「${fileName}」...`);
-      try {
-        const res = await fetch(`${state.gasUrl}?action=getFileContent&fileId=${encodeURIComponent(fileId)}&_t=${Date.now()}`);
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.message || '載入內容失敗');
-
-        applyLoadedSheet(data.fileName || fileName, data.rows, fileId);
-        $('cloudFileListContainer').classList.add('hidden');
-      } catch (err) {
-        showToast('❌ 載入檔案失敗：' + err.message, 4500);
-      }
-    });
-
-    // 產生標準 8 欄 Workbook（工作表名稱固定為「初盤結果」）
-    function createPosWorkbook(targetItems) {
-      const rows = buildExportRows(targetItems);
-      const aoa = [EXPORT_HEADERS_8, ...rows];
-      const ws = XLSX.utils.aoa_to_sheet(aoa);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, '初盤結果');
-      return wb;
-    }
-
-    // ☁️ 存雲端並自動將原底稿移至「已完成匯入」
-    $('btnSaveCloud').addEventListener('click', async () => {
-      if (state.items.length === 0) return showToast('⚠️ 目前沒有可存檔的盤點資料');
-      if (!state.gasUrl) {
-        showToast('⚠️ 請先設定 GAS 網址');
-        $('modalSettings').classList.remove('hidden');
-        return;
-      }
-
-      const filename = buildExportFilename('xlsx', state.items);
-      const wb = createPosWorkbook(state.items);
-      const base64 = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
-      const rows = buildExportRows(state.items);
-
-      showToast('☁️ 正在上傳結果並歸檔原底稿...');
-      try {
-        const res = await fetch(state.gasUrl, {
-          method: 'POST',
-          body: JSON.stringify({
-            filename,
-            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            orderNo: state.orderNo,
-            staffName: state.staffName,
-            sourceFileId: state.sourceFileId,
-            base64,
-            rows
-          })
-        });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.message || '雲端存檔失敗');
-
-        const doneStamp = `${state.staffName || '未填人員'} ${getTimestampString()}`;
-        if (state.orderNo) state.completedMap[state.orderNo] = doneStamp;
-        if (state.sourceFileId) state.completedMap[state.sourceFileId] = doneStamp;
-        localStorage.setItem(STORAGE_KEYS.COMPLETED_MAP, JSON.stringify(state.completedMap));
-
-        updateActiveBanner();
-        const moveNote = data.movedToCompleted ? '，原檔已歸檔' : '';
-        showToast(`✅ 已存雲端「${data.fileName}」${moveNote}`, 4500);
-      } catch (err) {
-        showToast('❌ 存雲端失敗：' + err.message, 4500);
-      }
-    });
-
-    // 一鍵清空本機草稿
-    $('btnClearDraft').addEventListener('click', () => {
-      if (state.items.length === 0 && !state.orderNo) {
-        return showToast('目前已經是空白狀態');
-      }
-      if (!confirm('確定要清空目前畫面與瀏覽器暫存的盤點草稿嗎？')) return;
-      localStorage.removeItem(STORAGE_KEYS.DRAFT);
-      state.orderNo = '';
-      state.sourceFileId = '';
-      state.sourceFileName = '';
-      state.items = [];
-      state.shelfFilter = 'ALL';
-      state.statusFilter = 'ALL';
-      state.searchQuery = '';
-      $('inputOrderNo').value = '';
-      $('inputSearch').value = '';
-      updateActiveBanner();
-      refreshShelfDropdown();
-      renderItems();
-      showToast('🗑️ 已清空目前草稿');
-    });
-
-    // 現場補登遺漏書目 Modal
-    function openAddModal() {
-      $('newShelf').value = state.shelfFilter !== 'ALL' ? state.shelfFilter : (state.items[0]?.shelf || '');
-      $('newBarcode').value = '';
-      $('newTitle').value = '';
-      $('newPackSize').value = '0';
-      $('newPackCount').value = '0';
-      $('newLooseCount').value = '0';
-      $('modalAddItem').classList.remove('hidden');
-    }
-
-    $('btnAddMissingItem').addEventListener('click', openAddModal);
-    $('btnAddMissingTop').addEventListener('click', openAddModal);
-    $('btnCloseAddModal').addEventListener('click', () => $('modalAddItem').classList.add('hidden'));
-    $('btnCancelAddModal').addEventListener('click', () => $('modalAddItem').classList.add('hidden'));
-
-    $('btnConfirmAddItem').addEventListener('click', () => {
-      const shelf = $('newShelf').value.trim().toUpperCase();
-      const barcode = $('newBarcode').value.trim();
-      const title = $('newTitle').value.trim();
-      const packSize = Math.max(0, Number($('newPackSize').value) || 0);
-      const packCount = Math.max(0, Number($('newPackCount').value) || 0);
-      const looseCount = Math.max(0, Number($('newLooseCount').value) || 0);
-
-      if (!shelf || (!barcode && !title)) {
-        return showToast('⚠️ 請至少填寫「儲位別」以及「書號／條碼」');
-      }
-
-      state.items.unshift({
-        id: 'manual_' + Date.now(),
-        shelf,
-        barcode,
-        title,
-        note: '現場人工補登',
-        packSize,
-        packCount,
-        looseCount,
-        isManual: true
-      });
-
-      $('modalAddItem').classList.add('hidden');
-      refreshShelfDropdown();
-      renderItems();
-      saveDraftToLocal();
-      showToast(`✅ 已補登「${barcode || title}」`);
-    });
-
-    // 頂部欄位與設定事件綁定
-    $('inputOrderNo').addEventListener('input', (e) => {
-      state.orderNo = e.target.value.trim();
-      updateActiveBanner();
-      saveDraftToLocal();
-    });
-
-    $('inputStaff').value = state.staffName;
-    $('inputStaff').addEventListener('input', (e) => {
-      state.staffName = e.target.value.trim();
-      localStorage.setItem(STORAGE_KEYS.STAFF, state.staffName);
-    });
-
-    $('selectShelf').addEventListener('change', (e) => {
-      state.shelfFilter = e.target.value;
-      renderItems();
-    });
-
-    $('selectStatus').addEventListener('change', (e) => {
-      state.statusFilter = e.target.value;
-      renderItems();
-    });
-
-    $('inputSearch').addEventListener('input', (e) => {
-      state.searchQuery = e.target.value;
-      renderItems();
-    });
-
-    $('btnLoadCloudList').addEventListener('click', fetchCloudFileList);
-    $('btnCloseCloudList').addEventListener('click', () => $('cloudFileListContainer').classList.add('hidden'));
-
-    $('btnOpenSettings').addEventListener('click', () => {
-      $('inputGasUrl').value = state.gasUrl;
-      $('modalSettings').classList.remove('hidden');
-    });
-    $('btnCloseSettings').addEventListener('click', () => $('modalSettings').classList.add('hidden'));
-    $('btnSaveSettings').addEventListener('click', () => {
-      state.gasUrl = $('inputGasUrl').value.trim();
-      localStorage.setItem(STORAGE_KEYS.GAS_URL, state.gasUrl);
-      $('modalSettings').classList.add('hidden');
-      showToast('✅ 雲端連線設定已儲存');
-    });
-
-    // 初始化載入本機暫存
-    loadDraftFromLocal();
-  </script>
-</body>
-</html>
