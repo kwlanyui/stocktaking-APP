@@ -733,7 +733,7 @@
       const cells = row.map(c => String(c || '').trim());
       const joined = cells.join(' ');
       if (!joined) return false;
-      const headerKeywords = ['儲位', '儲位別', '書號', '條碼', '產品項目條碼', '書名', '品名', '備註', '盤點單號'];
+      const headerKeywords = ['儲位', '儲位別', '書號', '條碼', '產品項目條碼', '書名', '品名', '備註', '盤點單號', '初盤每包內含', '初盤包數', '初盤零散', '初盤總數'];
       const hits = headerKeywords.filter(kw => joined.includes(kw)).length;
       return hits >= 2 || cells.some(c => ['儲位', '儲位別', '產品項目條碼', '書名', '品名'].includes(c));
     }
@@ -750,31 +750,39 @@
 
         const rows = data.rows;
         const importedItems = [];
+        let detectedOrderNo = orderNo || '';
 
         for (let i = 0; i < rows.length; i++) {
           const r = rows[i];
           if (isHeaderRow(r)) continue;
 
-          const shelf = String(r[0] || '').trim();
-          const barcode = String(r[1] || '').trim();
-          const bookTitle = String(r[2] || '').trim();
+          // 8 欄順序：盤點單號 | 儲位別 | 產品項目條碼 | 書名 | 初盤每包內含 | 初盤包數 | 初盤零散 | 初盤總數
+          const rowOrderNo = String(r[0] || '').trim();
+          const shelf = String(r[1] || '').trim();
+          const barcode = String(r[2] || '').trim();
+          const bookTitle = String(r[3] || '').trim();
+          const packSize = Number(r[4] || 0);
+          const packCount = Number(r[5] || 0);
+          const looseCount = Number(r[6] || 0);
+
           if (!shelf && !barcode && !bookTitle) continue;
+          if (!detectedOrderNo && rowOrderNo) detectedOrderNo = rowOrderNo;
 
           importedItems.push({
             id: 'imp_' + i + '_' + Date.now(),
             shelf: shelf,
             barcode: barcode,
             bookTitle: bookTitle,
-            packSize: 0,
-            packCount: 0,
-            looseCount: 0,
+            packSize: isNaN(packSize) ? 0 : packSize,
+            packCount: isNaN(packCount) ? 0 : packCount,
+            looseCount: isNaN(looseCount) ? 0 : looseCount,
             isManualAdded: false
           });
         }
 
         state.sourceFileId = fileId;
         state.sourceFileName = fileName;
-        state.orderNo = orderNo || fileName.replace(/\.[^.]+$/, '');
+        state.orderNo = detectedOrderNo || fileName.replace(/\.[^.]+$/, '');
         state.items = importedItems;
 
         document.getElementById('orderNoInput').value = state.orderNo;
