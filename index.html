@@ -15,8 +15,6 @@
       --success-bg: #dcfce7;
       --danger: #b91c1c;
       --danger-bg: #fee2e2;
-      --warn: #b45309;
-      --warn-bg: #fef3c7;
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
@@ -444,7 +442,7 @@
       items: []
     };
 
-    let bookMasterMap = {}; // { '書號大寫': '書名' }
+    let bookMasterMap = {};
     let bookMasterLoaded = false;
 
     function showToast(msg, type = '') {
@@ -730,6 +728,16 @@
       document.getElementById('fileModal').classList.remove('show');
     }
 
+    function isHeaderRow(row) {
+      if (!Array.isArray(row)) return false;
+      const cells = row.map(c => String(c || '').trim());
+      const joined = cells.join(' ');
+      if (!joined) return false;
+      const headerKeywords = ['儲位', '儲位別', '書號', '條碼', '產品項目條碼', '書名', '品名', '備註', '盤點單號'];
+      const hits = headerKeywords.filter(kw => joined.includes(kw)).length;
+      return hits >= 2 || cells.some(c => ['儲位', '儲位別', '產品項目條碼', '書名', '品名'].includes(c));
+    }
+
     async function loadInventoryFile(fileId, fileName, orderNo) {
       closeFileModal();
       showToast('正在載入盤點單內容...');
@@ -741,11 +749,12 @@
         }
 
         const rows = data.rows;
-        const startIdx = rows.length > 0 && String(rows[0][0] || '').includes('儲位') ? 1 : 0;
         const importedItems = [];
 
-        for (let i = startIdx; i < rows.length; i++) {
+        for (let i = 0; i < rows.length; i++) {
           const r = rows[i];
+          if (isHeaderRow(r)) continue;
+
           const shelf = String(r[0] || '').trim();
           const barcode = String(r[1] || '').trim();
           const bookTitle = String(r[2] || '').trim();
