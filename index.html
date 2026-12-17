@@ -15,6 +15,8 @@
       --success-bg: #dcfce7;
       --danger: #b91c1c;
       --danger-bg: #fee2e2;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
@@ -28,7 +30,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 96px;
+      padding-bottom: 92px;
     }
 
     header {
@@ -58,6 +60,7 @@
     .header-actions {
       display: flex;
       gap: 6px;
+      flex-wrap: wrap;
     }
 
     .btn-sm {
@@ -96,6 +99,45 @@
       font-size: 14px;
     }
 
+    .source-banner {
+      margin: 10px 14px 0;
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .source-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .source-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .source-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .source-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
     .toolbar {
       padding: 10px 14px;
       display: flex;
@@ -103,6 +145,7 @@
       gap: 8px;
       background: #fff;
       border-bottom: 1px solid var(--border);
+      margin-top: 10px;
     }
 
     .btn {
@@ -289,10 +332,13 @@
       background: #ffffff;
       border-top: 1px solid var(--border);
       padding: 10px 14px;
-      display: grid;
-      grid-template-columns: 1fr 1.3fr;
-      gap: 8px;
       z-index: 30;
+    }
+
+    .bottom-bar .btn {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 15px;
     }
 
     .modal-backdrop {
@@ -360,7 +406,7 @@
       <div class="header-actions">
         <button class="btn-sm" onclick="openFileModal()">☁️ 讀取盤點單</button>
         <button class="btn-sm" onclick="openConfigModal()">⚙️ 設定</button>
-        <button class="btn-sm danger" onclick="clearDraft()">🗑️ 清空</button>
+        <button class="btn-sm danger" onclick="clearDraft(true)">🗑️ 清空</button>
       </div>
     </div>
     <div class="meta-grid">
@@ -378,6 +424,17 @@
       </div>
     </div>
   </header>
+
+  <div class="source-banner">
+    <div class="source-info">
+      <div class="source-label">目前作業底稿</div>
+      <div id="currentSourceName" class="source-name">尚未載入底稿（可讀取盤點單或手動新增）</div>
+      <div id="currentSourceMeta" class="source-sub">草稿已自動暫存於本機，同一張單中途離開不會遺失</div>
+    </div>
+    <button class="btn btn-outline" style="padding:8px 10px;font-size:12px;white-space:nowrap;" onclick="switchOrReselectSheet()">
+      📂 更換／重選盤點單
+    </button>
+  </div>
 
   <div class="toolbar">
     <button class="btn btn-primary" onclick="addManualItem()">＋ 新增遺漏書目</button>
@@ -399,7 +456,6 @@
   <div id="itemList" class="list-container"></div>
 
   <div class="bottom-bar">
-    <button class="btn btn-outline" onclick="exportLocalExcel()">📥 下載 Excel</button>
     <button class="btn btn-success" onclick="saveAndArchiveCloud()">☁️ 存雲端並歸檔</button>
   </div>
 
@@ -452,7 +508,7 @@
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => {
         el.className = 'toast';
-      }, 3400);
+      }, 3600);
     }
 
     function getGasUrl() {
@@ -481,6 +537,21 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
+    function updateSourceBanner() {
+      const nameEl = document.getElementById('currentSourceName');
+      const metaEl = document.getElementById('currentSourceMeta');
+      if (state.sourceFileName) {
+        nameEl.textContent = state.sourceFileName;
+        metaEl.textContent = `單號：${state.orderNo || '未填'}｜已歸檔底稿會移至已完成資料夾，可隨時點右側切換其他盤點單`;
+      } else if (state.orderNo || state.items.length > 0) {
+        nameEl.textContent = `手動建立盤點（單號：${state.orderNo || '未填'}）`;
+        metaEl.textContent = '目前未綁定雲端底稿檔案；如需挑選待盤點底稿請點右側按鈕';
+      } else {
+        nameEl.textContent = '尚未載入底稿（可讀取盤點單或手動新增）';
+        metaEl.textContent = '草稿已自動暫存於本機，同一張單中途離開不會遺失';
+      }
+    }
+
     function loadDraft() {
       const cachedMaster = localStorage.getItem(MASTER_CACHE_KEY);
       if (cachedMaster) {
@@ -507,6 +578,7 @@
 
       document.getElementById('orderNoInput').value = state.orderNo;
       document.getElementById('staffInput').value = state.staff;
+      updateSourceBanner();
       renderList();
     }
 
@@ -525,7 +597,7 @@
           bookMasterLoaded = true;
           localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify(bookMasterMap));
           updateMasterStatusUI(`崧月主檔（${Object.keys(bookMasterMap).length}筆）`);
-          renderList();
+          refreshAllValidationBadges();
           if (showNotice) showToast(`已同步崧月資料主檔（${Object.keys(bookMasterMap).length} 筆）`, 'success');
         } else {
           updateMasterStatusUI('同步失敗');
@@ -540,6 +612,7 @@
     function onMetaChange() {
       state.orderNo = document.getElementById('orderNoInput').value;
       state.staff = document.getElementById('staffInput').value;
+      updateSourceBanner();
       saveDraft();
     }
 
@@ -562,6 +635,56 @@
         return { isValid: true, message: `✅ 崧月資料查核通過：${bookMasterMap[code] || '已確認'}` };
       }
       return { isValid: false, message: `❌ 書號「${item.barcode}」不在崧月資料中，請修正（禁止匯出）` };
+    }
+
+    function updateSummaryStrip() {
+      const shelfFilter = document.getElementById('shelfFilter').value.trim();
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filteredCount = state.items.filter(item => {
+        if (shelfFilter && String(item.shelf || '').trim() !== shelfFilter) return false;
+        if (!keyword) return true;
+        const hay = `${item.shelf || ''} ${item.barcode || ''} ${item.bookTitle || ''}`.toLowerCase();
+        return hay.includes(keyword);
+      }).length;
+
+      let sumAll = 0;
+      state.items.forEach(i => { sumAll += calcTotal(i); });
+      document.getElementById('countSummary').textContent = `顯示 ${filteredCount} / 共 ${state.items.length} 筆`;
+      document.getElementById('totalQtySummary').textContent = `初盤總量：${sumAll}`;
+    }
+
+    function updateCardLive(item) {
+      const totalBox = document.getElementById('total_' + item.id);
+      if (totalBox) totalBox.textContent = calcTotal(item);
+
+      if (item.isManualAdded) {
+        const val = checkItemValidation(item);
+        const card = document.getElementById('card_' + item.id);
+        const badge = document.getElementById('badge_val_' + item.id);
+        const msgEl = document.getElementById('val_' + item.id);
+        const titleInput = document.getElementById('title_' + item.id);
+
+        if (titleInput && document.activeElement !== titleInput && item.bookTitle) {
+          titleInput.value = item.bookTitle;
+        }
+        if (card) card.classList.toggle('invalid-item', !val.isValid);
+        if (badge) {
+          badge.className = `badge ${val.isValid ? 'ok' : 'err'}`;
+          badge.textContent = val.isValid ? '書號已核對' : '書號異常';
+        }
+        if (msgEl) {
+          msgEl.className = `validation-msg ${val.isValid ? 'ok' : 'err'}`;
+          msgEl.textContent = val.message;
+        }
+      }
+
+      updateSummaryStrip();
+    }
+
+    function refreshAllValidationBadges() {
+      state.items.forEach(item => {
+        if (item.isManualAdded) updateCardLive(item);
+      });
     }
 
     function addManualItem() {
@@ -604,7 +727,7 @@
       }
 
       saveDraft();
-      renderList();
+      updateCardLive(item);
     }
 
     function renderShelfOptions() {
@@ -629,10 +752,7 @@
         return hay.includes(keyword);
       });
 
-      let sumAll = 0;
-      state.items.forEach(i => { sumAll += calcTotal(i); });
-      document.getElementById('countSummary').textContent = `顯示 ${filtered.length} / 共 ${state.items.length} 筆`;
-      document.getElementById('totalQtySummary').textContent = `初盤總量：${sumAll}`;
+      updateSummaryStrip();
 
       if (filtered.length === 0) {
         container.innerHTML = '<div style="text-align:center;color:#64748b;padding:28px 12px;">尚無盤點品項，請點上方「☁️ 讀取盤點單」或「＋ 新增遺漏書目」。</div>';
@@ -650,7 +770,7 @@
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <span class="badge">#${idx + 1}</span>
                 ${item.isManualAdded
-                  ? `<span class="badge manual">新增品項</span><span class="badge ${val.isValid ? 'ok' : 'err'}">${val.isValid ? '書號已核對' : '書號異常'}</span>`
+                  ? `<span class="badge manual">新增品項</span><span id="badge_val_${item.id}" class="badge ${val.isValid ? 'ok' : 'err'}">${val.isValid ? '書號已核對' : '書號異常'}</span>`
                   : `<span class="badge">底稿品項</span>`}
               </div>
               <button class="btn-del" onclick="removeItem('${item.id}')">刪除</button>
@@ -669,32 +789,41 @@
 
             <div class="field">
               <label>書名</label>
-              <input type="text" value="${escapeAttr(item.bookTitle)}" ${item.isManualAdded ? '' : 'readonly'} oninput="updateItemField('${item.id}', 'bookTitle', this.value)" />
+              <input id="title_${item.id}" type="text" value="${escapeAttr(item.bookTitle)}" ${item.isManualAdded ? '' : 'readonly'} oninput="updateItemField('${item.id}', 'bookTitle', this.value)" />
             </div>
 
             <div class="qty-grid">
               <div class="qty-box">
                 <label>每包內含</label>
-                <input type="number" min="0" value="${Number(item.packSize || 0)}" oninput="updateItemField('${item.id}', 'packSize', this.value)" />
+                <input type="number" inputmode="numeric" min="0" value="${Number(item.packSize || 0)}" oninput="updateItemField('${item.id}', 'packSize', this.value)" />
               </div>
               <div class="qty-box">
                 <label>初盤包數</label>
-                <input type="number" min="0" value="${Number(item.packCount || 0)}" oninput="updateItemField('${item.id}', 'packCount', this.value)" />
+                <input type="number" inputmode="numeric" min="0" value="${Number(item.packCount || 0)}" oninput="updateItemField('${item.id}', 'packCount', this.value)" />
               </div>
               <div class="qty-box">
                 <label>初盤零散</label>
-                <input type="number" min="0" value="${Number(item.looseCount || 0)}" oninput="updateItemField('${item.id}', 'looseCount', this.value)" />
+                <input type="number" inputmode="numeric" min="0" value="${Number(item.looseCount || 0)}" oninput="updateItemField('${item.id}', 'looseCount', this.value)" />
               </div>
               <div class="qty-box">
                 <label>初盤總數</label>
-                <div class="total-box">${total}</div>
+                <div id="total_${item.id}" class="total-box">${total}</div>
               </div>
             </div>
 
-            ${item.isManualAdded ? `<div class="validation-msg ${val.isValid ? 'ok' : 'err'}">${escapeHtml(val.message)}</div>` : ''}
+            ${item.isManualAdded ? `<div id="val_${item.id}" class="validation-msg ${val.isValid ? 'ok' : 'err'}">${escapeHtml(val.message)}</div>` : ''}
           </div>
         `;
       }).join('');
+    }
+
+    function switchOrReselectSheet() {
+      if (state.items.length > 0 || state.sourceFileName) {
+        const ok = confirm('切換或重新選取盤點單前，會先清空目前畫面的盤點草稿（請確認已完成雲端存檔）。要繼續並開啟盤點單清單嗎？');
+        if (!ok) return;
+        clearDraft(false);
+      }
+      openFileModal();
     }
 
     async function openFileModal() {
@@ -756,7 +885,6 @@
           const r = rows[i];
           if (isHeaderRow(r)) continue;
 
-          // 8 欄順序：盤點單號 | 儲位別 | 產品項目條碼 | 書名 | 初盤每包內含 | 初盤包數 | 初盤零散 | 初盤總數
           const rowOrderNo = String(r[0] || '').trim();
           const shelf = String(r[1] || '').trim();
           const barcode = String(r[2] || '').trim();
@@ -786,6 +914,7 @@
         state.items = importedItems;
 
         document.getElementById('orderNoInput').value = state.orderNo;
+        updateSourceBanner();
         saveDraft();
         renderList();
         showToast(`已載入 ${importedItems.length} 筆明細`, 'success');
@@ -856,17 +985,6 @@
       return XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
     }
 
-    function exportLocalExcel() {
-      if (!validateBeforeExport()) return;
-      const headers = ['盤點單號', '儲位別', '產品項目條碼', '書名', '初盤每包內含', '初盤包數', '初盤零散', '初盤總數'];
-      const rows = build8ColumnRows();
-      const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.aoa_to_sheet([headers].concat(rows));
-      XLSX.utils.book_append_sheet(wb, ws, '初盤結果');
-      XLSX.writeFile(wb, buildExportFilename());
-      showToast('已下載 8 欄 Excel 檔案', 'success');
-    }
-
     async function saveAndArchiveCloud() {
       if (!validateBeforeExport()) return;
       const filename = buildExportFilename();
@@ -888,6 +1006,10 @@
         const data = await res.json();
         if (data.ok) {
           showToast(`已存檔至「${data.savedFolderName}」${data.movedToCompleted ? '，底稿已歸檔' : ''}`, 'success');
+          if (confirm('已存雲端並歸檔！是否清空目前畫面並挑選下一張盤點單？')) {
+            clearDraft(false);
+            openFileModal();
+          }
         } else {
           showToast('雲端存檔失敗：' + (data.message || '未知錯誤'), 'error');
         }
@@ -896,13 +1018,15 @@
       }
     }
 
-    function clearDraft() {
-      if (!confirm('確定要清空目前盤點草稿嗎？')) return;
-      state = { orderNo: '', staff: '', sourceFileId: '', sourceFileName: '', items: [] };
+    function clearDraft(askConfirm = true) {
+      if (askConfirm && !confirm('確定要清空目前盤點草稿嗎？')) return;
+      const keepStaff = state.staff;
+      state = { orderNo: '', staff: keepStaff, sourceFileId: '', sourceFileName: '', items: [] };
       localStorage.removeItem(STORAGE_KEY);
       document.getElementById('orderNoInput').value = '';
+      updateSourceBanner();
       renderList();
-      showToast('已清空草稿', 'success');
+      if (askConfirm) showToast('已清空草稿', 'success');
     }
 
     function escapeHtml(str) {
